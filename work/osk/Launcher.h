@@ -35,10 +35,10 @@ static NSPoint jkOrigin(NSRect screen,CGFloat fraction){
         NSImageSymbolConfiguration *size=[NSImageSymbolConfiguration configurationWithPointSize:21 weight:NSFontWeightMedium];
         symbol=[symbol imageWithSymbolConfiguration:[size configurationByApplyingConfiguration:
             [NSImageSymbolConfiguration configurationWithHierarchicalColor:NSColor.whiteColor]]];
-        self.toolTip=@"轻点显示 JuniorKeys，拖动调整高度";
+        self.toolTip=@"轻点显示 TouchKeys，拖动调整高度";
         self.accessibilityElement=YES;
         self.accessibilityRole=NSAccessibilityButtonRole;
-        self.accessibilityLabel=@"显示 JuniorKeys 键盘";
+        self.accessibilityLabel=@"显示 TouchKeys 键盘";
         _fraction=[NSUserDefaults.standardUserDefaults doubleForKey:@"BallHeight"];
     }
     return self;

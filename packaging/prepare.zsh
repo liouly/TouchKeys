@@ -3,7 +3,7 @@ set -eu
 cd "${0:A:h:h}"
 sdk=sherpa-onnx-v1.12.23-osx-universal2-static-no-tts
 model=sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17
-app=work/v18/JuniorKeys.app/Contents
+app=work/v19/TouchKeys.app/Contents
 mkdir -p "$app/MacOS" "$app/Resources"
 fetch_dependency() {
     local file=work/$1.tar.bz2

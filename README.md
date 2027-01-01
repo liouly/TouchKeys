@@ -1,24 +1,67 @@
-# JuniorKeys
+# TouchKeys 指间键盘
 
-适用于联想 Y700 五代 macOS 桌面的触屏键盘。当前快照为 1.8（构建 18），标签为 `v1.8-build.18`。
+面向 macOS 触屏设备的桌面虚拟键盘。没有实体键盘时，用语音写下长句，用九宫格或 26 键改几个字，确认后再把文字填进光标所在的位置。
 
-支持九宫格拼音、26 键、悬浮定位和手动呼出。按住右下角录音，松手后在本机识别，预览文字可编辑。菜单中可关闭语音输入。跨应用输入需要无障碍权限，语音输入需要麦克风权限。
+**[下载 TouchKeys 1.9 离线版](https://github.com/liouly/TouchKeys/releases/tag/v1.9)** · ARM64 · macOS 26.0 起 · 约 159 MB · 已含语音模型
 
-## 来源
+## 离线语音输入
 
-键盘布局、绘制、拼音及相关头文件基于 [juniorWee/y700-gen5-macos 的 BaldurDesktop/osk](https://github.com/juniorWee/y700-gen5-macos/tree/c611a5a80d7404bf321124f93709c3305b3fd77b/src/UniXNU-baldur/package/BaldurDesktop/osk)。链接指向核对源码时的参考提交。JuniorKeys 单独实现桌面应用入口、自动弹出和悬浮按钮，调整键盘位置与触摸处理，集成离线语音输入。
+在聊天、记笔记或写邮件时，**按住说，松手转文字，改好再填入**。比如要和朋友约时间，先说「明天下午三点见」，临时改到四点，直接改预览里的时间就行。
 
-上游版权和第三方声明见 [LICENSE](LICENSE)、[THIRD_PARTY.md](THIRD_PARTY.md) 和 [附带许可](packaging/licenses)。语音识别使用 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 和 [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)。
+| 1. 按住说话 | 2. 松手后修改 |
+| --- | --- |
+| ![右下角变红，左侧显示录音中和计时](docs/record.png) | ![预览中选中三点，可用键盘替换](docs/draft.png) |
+| 按住右下角的「按住说」。看见红点和计时后开始说话，松手结束。 | 在左下方预览中拖选「三点」，用拼音输入「四点」，其余文字保留。 |
 
-## 构建
+**3. 确认填入。** 点蓝色「填入」，或点虚拟键盘上变为「填入」的回车键。光标处会出现「明天下午四点见。」聊天消息仍由你在目标应用里发送。编辑期间请保持原输入框的焦点，切换应用会取消本次语音。
 
-在装有 Xcode 命令行工具的 macOS 上，从仓库根目录运行。准备脚本下载并校验 sherpa-onnx 1.12.23 静态库和 2024-07-17 版 SenseVoice int8 模型，复用已解压的本地依赖。
+### 重录、隐私与耗电
+
+- **想重说**时点预览左边的 ×，或把文字删空。误触后若显示「没听清，请重试」，约 3 秒后自动恢复。
+- **录音留在设备上。** 内置 SenseVoice 模型，断网也能识别。TouchKeys 在内存中处理录音，不上传音频，也不保存录音文件。填入后的文字由目标应用处理。
+- **按下才开始采集。** 首次使用请允许麦克风访问，授权后如有需要再按一次。键盘显示时会提前准备音频引擎，以缩短起录等待。看到「录音中」再开口，可减少漏掉首字的情况。
+- **不用语音时**，在菜单栏键盘图标下取消勾选「语音输入」。底部语音区会隐藏，音频引擎停止预热，识别队列处理完当前任务后释放模型。该功能默认开启。
+- **按钮变灰**时，先完成拼音选词。检测到安全输入模式时，键盘也会禁用语音。
+
+## 安装与首次试打
+
+1. 在 [Releases](https://github.com/liouly/TouchKeys/releases/latest) 的 Assets 中下载 `TouchKeys-1.9-macOS-arm64-offline.zip`。解压后把 `TouchKeys.app` 放到「应用程序」并打开。从 JuniorKeys 升级时先退出旧版，避免两个键盘同时运行。
+2. 点菜单栏的键盘图标，选「试打窗口」。选择「九宫格拼音」，依次点 **6 4 4 2 6**，从上方候选条点「你好」。也可以在这里试用语音。
+3. 点「跨应用输入权限…」，在「系统设置 → 隐私与安全性 → 无障碍」中允许 TouchKeys，返回目标应用点输入框。若只在试打窗口使用，可跳过这项授权。
+4. 默认开启「点输入框自动弹出」。遇到不提供标准输入框信息的应用，先点出光标，再轻点右侧悬浮球。上下拖动可调节球的位置，也可从菜单栏选择「显示键盘」。
+
+## 拼音、英文与布局
+
+| 九宫格拼音 | 切换布局和语音开关 |
+| --- | --- |
+| ![输入 64426 后出现你好候选词](docs/nine.png) | ![长按中英键可打开布局菜单](docs/menu.png) |
+| 上方点选候选词，左侧可改选音节。点右上角箭头展开更多候选词。 | 长按「中/英」或地球键，选择九宫格、拼音 26 键或 English。轻点可切换中英文。 |
+
+### 半屏全键盘
+
+在菜单栏选「半屏全键盘」。顶部有方向键、复制、粘贴和布局切换。长按空格后滑动可移动光标。拖动底部横条移动悬浮键盘，拖动下方弯角缩放。切换九宫格与悬浮全键盘时会尽量保留位置。
+
+![26 键拼音布局、编辑快捷键和底部语音区](docs/full.png)
+
+## 兼容范围
+
+- 当前安装包适用于 ARM64，最低系统版本为 macOS 26.0。已在联想 Y700 五代上验证。其他设备需要触摸驱动能发送常规指针事件，尚未逐一实测。快速起录的直接触摸通道和震动反馈依赖匹配的驱动。
+- 拼音依赖系统的 `libmecabra`，不同系统版本可能有差异。自动弹出依赖目标应用的无障碍支持。本应用运行在登录后的桌面，不接管开机登录和锁屏。
+- 使用本地签名，未经 Apple 公证。系统可能提示无法验证开发者。升级沿用 JuniorKeys 的应用标识和签名要求，系统设置可能仍显示旧名。若显示「仅限试打」，请检查无障碍授权。
+
+## 从源码构建
+
+安装 Xcode 命令行工具，在仓库根目录执行以下命令。准备脚本下载并校验 sherpa-onnx 1.12.23 静态库和 2024-07-17 版 SenseVoice int8 模型，已有解压依赖会直接复用。
 
 ```sh
 zsh packaging/prepare.zsh
 zsh work/build-junior.zsh
 ```
 
-输出位于 `work/v18/JuniorKeys.app`。构建脚本最后调用 `work/sign-junior.zsh`，使用原开发机钥匙串里的本地签名身份。仓库不含任何签名私钥。其他机器可在独立检出目录中把构建脚本的最后一行换成 `codesign --force --sign - "$app"` 进行临时签名。更换签名后 macOS 可能需要重新授权。
+输出为 `work/v19/TouchKeys.app`。最后一步调用 `work/sign-junior.zsh`，需要原开发机的本地签名身份。仓库不含私钥。在其他机器上自行测试时，可在独立检出目录把构建脚本的最后一行改成 `codesign --force --sign - "$app"`。更换签名后可能需要重新授权。
 
-源码在 `work/osk/`。位置切换、语音控制、离线识别测试分别见 `work/PositionTest.m`、`work/VoiceControls.m` 和 `work/VoiceTest.m`。此仓库仅包含桌面应用，不涉及 ESP 刷写。
+## 来源与许可
+
+键盘布局、绘制、拼音及相关头文件基于 [juniorWee/y700-gen5-macos 的 BaldurDesktop/osk](https://github.com/juniorWee/y700-gen5-macos/tree/c611a5a80d7404bf321124f93709c3305b3fd77b/src/UniXNU-baldur/package/BaldurDesktop/osk)。TouchKeys 独立实现桌面入口、自动弹出和悬浮按钮，调整定位和触摸处理，并集成 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 与 [SenseVoice](https://github.com/FunAudioLLM/SenseVoice)。
+
+版权和第三方声明见 [LICENSE](LICENSE)、[THIRD_PARTY.md](THIRD_PARTY.md) 和 [附带许可](packaging/licenses)。

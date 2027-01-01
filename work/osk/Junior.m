@@ -250,23 +250,23 @@ static void syncVoiceMenu(void){
     NSMenuItem *voice=[menu addItemWithTitle:@"语音输入" action:@selector(toggleVoice:) keyEquivalent:@""];
     voice.target=self;
     [menu addItem:NSMenuItem.separatorItem];
-    for(NSArray *spec in @[@[@"显示键盘",@"show:"],@[@"隐藏键盘",@"hide:"],@[],@[@"九宫格拼音",@"nine:"],@[@"半屏全键盘",@"full:"],@[],@[@"试打窗口",@"test:"],@[@"跨应用输入权限…",@"access:"],@[],@[@"退出 JuniorKeys",@"terminate:"]]){
+    for(NSArray *spec in @[@[@"显示键盘",@"show:"],@[@"隐藏键盘",@"hide:"],@[],@[@"九宫格拼音",@"nine:"],@[@"半屏全键盘",@"full:"],@[],@[@"试打窗口",@"test:"],@[@"跨应用输入权限…",@"access:"],@[],@[@"退出 TouchKeys",@"terminate:"]]){
         if(!spec.count){[menu addItem:NSMenuItem.separatorItem];continue;}
         NSMenuItem *entry=[menu addItemWithTitle:spec[0] action:NSSelectorFromString(spec[1]) keyEquivalent:spec==nil?@"":@""];
         entry.target=[spec[1] isEqual:@"terminate:"]? (id)NSApp:self;
     }
     item=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    item.button.image=[NSImage imageWithSystemSymbolName:@"keyboard" accessibilityDescription:@"JuniorKeys"];
+    item.button.image=[NSImage imageWithSystemSymbolName:@"keyboard" accessibilityDescription:@"TouchKeys"];
     item.menu=menu;
     NSMenu *bar=[NSMenu new];
-    NSMenuItem *root=[bar addItemWithTitle:@"JuniorKeys" action:nil keyEquivalent:@""];
+    NSMenuItem *root=[bar addItemWithTitle:@"TouchKeys" action:nil keyEquivalent:@""];
     root.submenu=[menu copy];
     root.submenu.itemArray.lastObject.keyEquivalent=@"q";
     NSApp.mainMenu=bar;
     NSRect screen=NSScreen.screens.firstObject.visibleFrame;
     CGFloat w=MIN(574,screen.size.width-32);
     trial=[[NSWindow alloc] initWithContentRect:NSMakeRect(NSMidX(screen)-w/2,NSMaxY(screen)-195,w,148) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
-    trial.title=@"JuniorKeys · 拼音试打";
+    trial.title=@"TouchKeys 指间键盘 · 拼音试打";
     trial.releasedWhenClosed=NO; trial.delegate=self;
     NSScrollView *scroll=[[NSScrollView alloc]initWithFrame:NSMakeRect(14,54,w-28,82)];
     scroll.borderType=NSBezelBorder;scroll.hasVerticalScroller=YES;
