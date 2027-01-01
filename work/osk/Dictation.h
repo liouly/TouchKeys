@@ -8,7 +8,7 @@ static AVAudioEngine *recorder;
 #import "VoiceInput.h"
 static NSMutableData *samples;
 static NSTimer *tick;
-static int rate,seconds;
+static int rate;
 static NSUInteger turn;
 static pid_t target;
 static id speechField;
@@ -50,7 +50,7 @@ static void commitVoice(void){
     if(target==getpid()){
         if(!juniorInsertTrialVoice(speechText)){NSBeep();return;}
     }else{
-        if(NSApp.active || !CGPreflightPostEventAccess()){NSBeep();return;}
+        if(NSApp.active || !juniorCanPost()){NSBeep();return;}
         NSString *result=speechText;
         juniorCancelVoice();
         sendText(result);
@@ -151,14 +151,13 @@ static void startAudio(void){
     }
     transcript=[NSMutableString string];
     samples=[NSMutableData dataWithCapacity:21*rate*sizeof(float)];
-    seconds=0;
     speechSet(JKStarting,@"正在启动麦克风…");
     NSTimeInterval start=NSProcessInfo.processInfo.systemUptime;
     __block NSTimeInterval nextCheck=start+0.25;
     tick=[NSTimer timerWithTimeInterval:0.01 repeats:YES block:^(NSTimer *timer){
         NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
         if(drainFrames(&jkInput,samples) && speech==JKStarting){
-            speechSet(JKListening,@"录音中  0:00");
+            speechSet(JKListening,@"录音中");
         }
         if(now<nextCheck)return;
         nextCheck=now+0.25;
@@ -166,7 +165,6 @@ static void startAudio(void){
             juniorCancelVoice();speechSet(JKFailure,@"没有收到音频，请重试");return;
         }
         if(!sameTarget()){juniorCancelVoice();return;}
-        int elapsed=(int)(now-start);
         if(gContact[kMouse].role==RoleVoice && !(NSEvent.pressedMouseButtons&3)){
             gContact[kMouse].role=RoleNone;
             finishAudio();
@@ -174,10 +172,6 @@ static void startAudio(void){
         }
         if(!recorder.running || __atomic_load_n(&jkInput.overflow,__ATOMIC_ACQUIRE)){finishAudio();return;}
         if(samples.length>=20*rate*sizeof(float))decodeChunk(NO);
-        if(speech==JKListening && elapsed!=seconds){
-            seconds=elapsed;
-            speechSet(JKListening,[NSString stringWithFormat:@"录音中  %d:%02d",seconds/60,seconds%60]);
-        }
     }];
     [NSRunLoop.mainRunLoop addTimer:tick forMode:NSRunLoopCommonModes];
 }

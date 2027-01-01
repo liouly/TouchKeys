@@ -12,7 +12,10 @@ static void receive(CGEventTapLocation location,CGEventRef event) {
     CGEventKeyboardGetUnicodeString(event,64,&n,buffer);
     if(n)[receiver insertText:[NSString stringWithCharacters:buffer length:n] replacementRange:NSMakeRange(NSNotFound,0)];
 }
-static bool permission(void){return allowed;}
+static bool mockTrusted;
+static int preflights;
+static bool permission(void){preflights++;return allowed;}
+#define AXIsProcessTrusted() mockTrusted
 #define CGEventPost receive
 #define CGPreflightPostEventAccess permission
 #define main app_main
@@ -29,7 +32,21 @@ int main(int argc,char **argv){
         sendText(@"test");
         pump();
         if(count || receiver.string.length)return 1;
+        assert(!permissions() && !preflights);
+        mockTrusted=YES;
+        assert(!permissions() && !preflights);
+        firstTrusted-=1;
+        assert(!permissions() && preflights==1);
         allowed=YES;
+        assert(permissions() && juniorCanPost());
+        NSUInteger initial=generation;
+        assert(permissions() && generation==initial);
+        mockTrusted=NO;
+        assert(!juniorCanPost() && !permissions() && generation>initial);
+        mockTrusted=YES;
+        assert(!permissions());
+        firstTrusted-=1;
+        assert(permissions());
         sendText(@"abc");
         pump();
         if(![receiver.string isEqual:@"abc"] || ups!=3)return 2;

@@ -42,10 +42,36 @@ static void presentKeys(CGPoint point,BOOL positioned){
     jkDisplayLauncher(NO);
     baldurKeysShow(point,positioned);
 }
-static void permissions(void) {
-    BOOL ok=CGPreflightPostEventAccess(), ax=AXIsProcessTrusted();
-    hint.stringValue=!ok?@"仅限试打":ax?@"已允许跨应用输入":@"自动弹出需授权";
-    item.button.title=(!ok || (enabled && !ax))?@"需授权":@"";
+static void watch(void);
+static BOOL inputReady;
+static NSTimeInterval firstTrusted;
+static BOOL waitingForGrant;
+bool juniorCanPost(void){
+    return inputReady && AXIsProcessTrusted() && CGPreflightPostEventAccess();
+}
+static BOOL permissions(void) {
+    // Do not prime CoreGraphics with a negative preflight while the user
+    // is still granting accessibility access in System Settings.
+    BOOL trusted=AXIsProcessTrusted();
+    NSTimeInterval now=NSProcessInfo.processInfo.systemUptime;
+    if(!trusted){
+        waitingForGrant=YES;
+        firstTrusted=0;
+    }else if(waitingForGrant){
+        if(!firstTrusted)firstTrusted=now;
+        if(now-firstTrusted>=0.8)waitingForGrant=NO;
+    }
+    BOOL ready=trusted && !waitingForGrant && CGPreflightPostEventAccess();
+    NSString *status=ready?@"已允许跨应用输入":!trusted?@"仅限试打":
+        waitingForGrant?@"正在确认授权…":@"发送按键需授权";
+    if(![hint.stringValue isEqual:status])hint.stringValue=status;
+    NSString *title=ready?@"":@"需授权";
+    if(![item.button.title isEqual:title])item.button.title=title;
+    if(ready!=inputReady){
+        inputReady=ready;
+        watch();
+    }
+    return ready;
 }
 static void dismiss(void) {
     generation++;
@@ -79,11 +105,11 @@ static BOOL handleSecureInput(pid_t pid){
     return secure;
 }
 static void pollFocus(void){
-    if(!enabled || paused || !CGPreflightPostEventAccess())return;
+    if(paused || !permissions() || !enabled)return;
     NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
     pid_t pid=front.processIdentifier;
     if(pid<=0 || pid==getpid() || [front.bundleIdentifier isEqual:@"com.apple.loginwindow"])return;
-    if(handleSecureInput(pid) || !AXIsProcessTrusted())return;
+    if(handleSecureInput(pid))return;
     if(polling)return;
     uint32_t clicks=suppressed?clickCount():dismissedClicks;
     BOOL retap=clicks!=dismissedClicks;
@@ -124,7 +150,7 @@ static void probe(CGPoint point,NSUInteger ticket,int pass){
     NSRunningApplication *front=NSWorkspace.sharedWorkspace.frontmostApplication;
     pid_t pid=front.processIdentifier;
     if(pid<=0 || pid==NSProcessInfo.processInfo.processIdentifier || [front.bundleIdentifier isEqual:@"com.apple.loginwindow"])return;
-    if(!AXIsProcessTrusted() || !CGPreflightPostEventAccess()){permissions();return;}
+    if(!permissions() || ticket!=generation)return;
     dispatch_async(probeQueue,^{
         JKHit hit=jkProbe(pid,point);
         dispatch_async(dispatch_get_main_queue(),^{
@@ -149,7 +175,7 @@ static void watch(void){
     generation++;
     lastField=nil; suppressed=NO; misses=0;
     if(tapMonitor){[NSEvent removeMonitor:tapMonitor];tapMonitor=nil;}
-    if(!enabled){secureSession=NO;if(automatic)dismiss();return;}
+    if(!enabled || !inputReady){secureSession=NO;if(automatic)dismiss();return;}
     tapMonitor=[NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseUp handler:^(NSEvent *event){
         CGPoint point=event.CGEvent?CGEventGetLocation(event.CGEvent):NSEvent.mouseLocation;
         if(!event.CGEvent)point.y=NSMaxY(NSScreen.screens.firstObject.frame)-point.y;
@@ -181,7 +207,7 @@ void juniorPost(CGEventRef ev){
                     else [pad interpretKeyEvents:@[key]];
                 }
             }
-        } else if (!NSApp.active && CGPreflightPostEventAccess()) CGEventPost(kCGHIDEventTap,ev);
+        } else if (!NSApp.active && juniorCanPost()) CGEventPost(kCGHIDEventTap,ev);
         else if(!NSApp.active) item.button.title=@"需授权";
         CFRelease(ev);
     });
@@ -189,6 +215,15 @@ void juniorPost(CGEventRef ev){
 static void syncVoiceMenu(void){
     for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu])
         [m itemWithTitle:@"语音输入"].state=juniorVoiceEnabled()?NSControlStateValueOn:NSControlStateValueOff;
+}
+bool juniorAutoPopupEnabled(void){return enabled;}
+void juniorToggleAutoPopup(void){
+    enabled=!enabled;
+    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:@"TapToShow"];
+    for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu])
+        [m itemWithTitle:@"点输入框自动弹出"].state=enabled?NSControlStateValueOn:NSControlStateValueOff;
+    watch();
+    permissions();
 }
 @interface Junior : NSObject<NSApplicationDelegate,NSWindowDelegate>
 @end
@@ -207,13 +242,7 @@ static void syncVoiceMenu(void){
 }
 - (void)hide:(id)sender {suppressField();dismiss();}
 - (void)toggleVoice:(id)sender {juniorToggleVoice();}
-- (void)toggleAuto:(NSMenuItem *)sender {
-    enabled=!enabled;
-    [NSUserDefaults.standardUserDefaults setBool:enabled forKey:@"TapToShow"];
-    for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu])
-        [m itemWithTitle:@"点输入框自动弹出"].state=enabled?NSControlStateValueOn:NSControlStateValueOff;
-    watch();permissions();
-}
+- (void)toggleAuto:(NSMenuItem *)sender {juniorToggleAutoPopup();}
 - (void)nine:(id)sender {baldurKeysLayout(true,true);[self show:nil];}
 - (void)full:(id)sender {baldurKeysFloat(true);baldurKeysLayout(true,false);[self show:nil];}
 - (void)test:(id)sender {
@@ -226,7 +255,7 @@ static void syncVoiceMenu(void){
     if(!AXIsProcessTrusted()){
         NSDictionary *options=@{(__bridge NSString *)kAXTrustedCheckOptionPrompt:@YES};
         AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
-    }else if(!CGPreflightPostEventAccess())CGRequestPostEventAccess();
+    }else if(sender && !permissions() && !waitingForGrant)CGRequestPostEventAccess();
     if(sender) [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"]];
 }
 - (void)windowDidBecomeKey:(NSNotification *)note{
@@ -256,7 +285,8 @@ static void syncVoiceMenu(void){
         entry.target=[spec[1] isEqual:@"terminate:"]? (id)NSApp:self;
     }
     item=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
-    item.button.image=[NSImage imageWithSystemSymbolName:@"keyboard" accessibilityDescription:@"TouchKeys"];
+    item.button.image=jkKeyboardMark();
+    item.button.toolTip=@"TouchKeys 指间键盘";
     item.menu=menu;
     NSMenu *bar=[NSMenu new];
     NSMenuItem *root=[bar addItemWithTitle:@"TouchKeys" action:nil keyEquivalent:@""];
@@ -283,8 +313,7 @@ static void syncVoiceMenu(void){
     syncVoiceMenu();
     jkCreateLauncher(^{[self show:nil];});
     syncBall();
-    watch();permissions();
-    [NSTimer scheduledTimerWithTimeInterval:3 repeats:YES block:^(NSTimer *t){permissions();}];
+    permissions();
     NSNotificationCenter *wc=NSWorkspace.sharedWorkspace.notificationCenter;
     [wc addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
         NSRunningApplication *next=n.userInfo[NSWorkspaceApplicationKey];
@@ -308,7 +337,7 @@ static void syncVoiceMenu(void){
     [dc addObserverForName:@"com.apple.screenIsLocked" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){locked=YES;updateSession();}];
     [dc addObserverForName:@"com.apple.screenIsUnlocked" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){locked=NO;updateSession();}];
     [NSTimer scheduledTimerWithTimeInterval:0.4 repeats:YES block:^(NSTimer *t){pollFocus();}];
-    if(!AXIsProcessTrusted() || !CGPreflightPostEventAccess()) [self access:nil];
+    if(!AXIsProcessTrusted()) [self access:nil];
 }
 - (void)pick:(NSSegmentedControl *)s {if(s.selectedSegment==0)[self nine:nil];else [self full:nil];[trial makeFirstResponder:pad];}
 @end

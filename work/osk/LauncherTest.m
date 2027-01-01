@@ -1,5 +1,12 @@
 #import "Launcher.h"
 #include <assert.h>
+static NSBitmapImageRep *checkOpacity(JKLauncher *ball, CGFloat expected){
+    NSBitmapImageRep *bitmap=[ball bitmapImageRepForCachingDisplayInRect:ball.bounds];
+    [ball cacheDisplayInRect:ball.bounds toBitmapImageRep:bitmap];
+    NSColor *center=[bitmap colorAtX:bitmap.pixelsWide/2 y:bitmap.pixelsHigh/2];
+    assert(center && fabs(center.alphaComponent-expected)<0.01);
+    return bitmap;
+}
 static void event(NSEventType type, NSPoint point){
     NSEvent *ev=[NSEvent mouseEventWithType:type location:[jkPanel convertPointFromScreen:point]
         modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:jkPanel.windowNumber
@@ -17,14 +24,16 @@ int main(void){@autoreleasepool{
     jkDisplayLauncher(YES);
     assert(jkPanel.visible && !jkPanel.canBecomeKeyWindow && !jkPanel.canBecomeMainWindow);
     assert(jkPanel.collectionBehavior & NSWindowCollectionBehaviorCanJoinAllSpaces);
-    NSBitmapImageRep *bitmap=[ball bitmapImageRepForCachingDisplayInRect:ball.bounds];
-    [ball cacheDisplayInRect:ball.bounds toBitmapImageRep:bitmap];
+    NSBitmapImageRep *bitmap=checkOpacity(ball,0.45);
     [[bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"work/ball.png" atomically:YES];
     NSPoint p=NSMakePoint(NSMidX(jkPanel.frame),NSMidY(jkPanel.frame));
     NSPoint q=NSMakePoint(p.x,p.y+86);
     event(NSEventTypeLeftMouseDown,p);
+    checkOpacity(ball,0.85);
     event(NSEventTypeLeftMouseDragged,q);
+    checkOpacity(ball,0.85);
     event(NSEventTypeLeftMouseUp,q);
+    checkOpacity(ball,0.45);
     assert(jkPanel.visible && !presses && fabs(NSMidY(jkPanel.frame)-q.y)<1);
     assert(ball.fraction==[NSUserDefaults.standardUserDefaults doubleForKey:@"BallHeight"]);
     event(NSEventTypeLeftMouseDown,q);

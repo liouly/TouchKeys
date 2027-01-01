@@ -413,15 +413,16 @@ static void drawGrid(void) {
 }
 
 static NSString *say(NSString *english, NSString *chinese) { return [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"] ? chinese : english; }
+enum { MenuVoice = 3, MenuAutoPopup, MenuRows, MenuRowHeight = 46 };
 static OskRect menuRect(void) {
     const OskKey *k = keyOf(OskGlobe);
     const OskRect g = k ? k->r : (OskRect){0};
-    const double w = 236, h = 4 * 50;
+    const double w = 236, h = MenuRows * MenuRowHeight;
     return (OskRect){fmin(fmax(g.x, OskMargin), gBoard.width - OskMargin - w), g.y - h - 10, w, h};
 }
 static int menuRowAt(double x, double y) {
     const OskRect m = menuRect();
-    return osk_outside(m, x, y) > 0 ? -1 : (int)fmin((y - m.y) / 50, 3);
+    return osk_outside(m, x, y) > 0 ? -1 : (int)fmin((y - m.y) / MenuRowHeight, MenuRows - 1);
 }
 static void drawMenu(void) {
     const OskRect m = menuRect();
@@ -434,19 +435,21 @@ static void drawMenu(void) {
     [shadow set];
     fill(rect(m), 16, shade(0xfafafc, 0x333335));
     [NSGraphicsContext restoreGraphicsState];
-    NSString *const names[] = {say(@"Pinyin, 26 keys", @"拼音 26键"), say(@"Pinyin, 9 keys", @"拼音 九宫格"), @"English", say(@"Voice input", @"语音输入")};
+    NSString *const names[MenuRows] = {say(@"Pinyin, 26 keys", @"拼音 26键"), say(@"Pinyin, 9 keys", @"拼音 九宫格"),
+        @"English", say(@"Voice input", @"语音输入"), say(@"Auto-show", @"自动弹出")};
     const int now = !gChinese ? 2 : gNine ? 1 : 0;
-    for (int i = 0; i < 4; ++i) {
-        const NSRect row = NSMakeRect(m.x, m.y + i * 50, m.w, 50);
+    for (int i = 0; i < MenuRows; ++i) {
+        const NSRect row = NSMakeRect(m.x, m.y + i * MenuRowHeight, m.w, MenuRowHeight);
         if (i == gMenuRow) fill(NSInsetRect(row, 5, 5), 11, shade(0xdcdde2, 0x555557));
         [names[i] drawAtPoint:NSMakePoint(m.x + 44, NSMidY(row) - 12) withAttributes:look(18, ink(), 0)];
         if (i == now) symbol(@"checkmark", 15, ink(), m.x + 24, NSMidY(row));
-        if(i==3){
+        if(i==MenuVoice || i==MenuAutoPopup){
+            const bool on=i==MenuVoice ? gVoiceEnabled : juniorAutoPopupEnabled();
             fill(NSMakeRect(m.x+14,row.origin.y,m.w-28,1),0,shade(0xdcdde2,0x555557));
-            symbol(@"mic.fill",16,ink(),m.x+24,NSMidY(row));
+            symbol(i==MenuVoice ? @"mic.fill" : @"keyboard",16,ink(),m.x+24,NSMidY(row));
             double x=NSMaxX(row)-59,y=NSMidY(row);
-            fill(NSMakeRect(x,y-13,44,26),13,gVoiceEnabled?NSColor.systemGreenColor:shade(0xb6b6bc,0x666669));
-            fill(NSMakeRect(x+(gVoiceEnabled?20:2),y-11,22,22),11,NSColor.whiteColor);
+            fill(NSMakeRect(x,y-13,44,26),13,on?NSColor.systemGreenColor:shade(0xb6b6bc,0x666669));
+            fill(NSMakeRect(x+(on?20:2),y-11,22,22),11,NSColor.whiteColor);
         }
     }
 }
@@ -1239,7 +1242,8 @@ static void lifted(int f, double x, double y, bool taken) {
             gMenu = false;
             gMenuRow = -1;
             gView.needsDisplay = YES;
-            if (row==3) juniorToggleVoice();
+            if (row==MenuVoice) juniorToggleVoice();
+            else if (row==MenuAutoPopup) juniorToggleAutoPopup();
             else if (row >= 0) language(row < 2, row < 2 ? row == 1 : gNine);
             break;
         }
