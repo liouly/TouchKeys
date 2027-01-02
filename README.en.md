@@ -4,7 +4,7 @@
 
 TouchKeys is an on-screen keyboard for touchscreen Macs and tablets running macOS. Dictate a paragraph offline, fix a name with Pinyin or English keys, then insert the draft into the field you were using. The app appears as **指间键盘** in Finder. This guide pairs the Chinese menu labels with their English meanings.
 
-**[Download TouchKeys 1.10.0 for macOS](https://github.com/liouly/TouchKeys/releases/download/v1.10.0/TouchKeys-1.10.0-macOS-arm64-offline.zip)** · ARM64 · macOS 26.0 or later · about 160 MiB · includes the offline speech model
+**[Download TouchKeys 1.10.0 for macOS (DMG)](https://github.com/liouly/TouchKeys/releases/download/v1.10.0/TouchKeys-1.10.0-macOS-arm64-offline.dmg)** · [ZIP archive](https://github.com/liouly/TouchKeys/releases/download/v1.10.0/TouchKeys-1.10.0-macOS-arm64-offline.zip) · ARM64 · macOS 26.0 or later · Both include the offline speech model.
 
 ## What's new in 1.10.0
 
@@ -15,7 +15,7 @@ TouchKeys is an on-screen keyboard for touchscreen Macs and tablets running macO
 
 ## Install and try it
 
-1. Quit any running copy of `TouchKeys.app`. Unzip the download, move **指间键盘.app** to Applications and open it. The bundle identifier is unchanged. Keep only one copy running.
+1. Quit any running copy before upgrading. Open the DMG and drag **指间键盘.app** to the Applications folder next to it. Once copying finishes, eject the disk image and launch **指间键盘** from Applications. If you downloaded the ZIP, extract it and move the app to Applications.
 2. Open **试打窗口** (typing test) from the keyboard icon in the menu bar. Pick **九宫格** (nine keys), tap **6 4 4 2 6**, then tap **你好** in the candidate strip. This window works without cross-app permission.
 3. For other apps, select **跨应用输入权限…** and enable the keyboard in System Settings → Privacy & Security → Accessibility. Wait for **已允许跨应用输入** in the test window. macOS may still list the older app name.
 4. Tap a text field. **点输入框自动弹出** (show automatically) is on by default. To open the keyboard manually, turn that setting off, place the cursor and tap the expanded launcher or choose **显示键盘** (show keyboard).
