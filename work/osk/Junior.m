@@ -38,6 +38,14 @@ static BOOL ballEnabled, asleep, locked, switched;
 static void syncBall(void){
     jkDisplayLauncher(ballEnabled && !paused && !baldurKeysShown());
 }
+static void prepareBall(dispatch_block_t launch){
+    jkCreateLauncher(launch);
+    // The global click counter also includes releases on our own panel.
+    ((JKLauncher *)jkPanel.contentView).didRelease=^{
+        generation++;
+        if(suppressed)dismissedClicks=clickCount();
+    };
+}
 static void presentKeys(CGPoint point,BOOL positioned){
     jkDisplayLauncher(NO);
     baldurKeysShow(point,positioned);
@@ -185,17 +193,30 @@ static void watch(void){
     }];
 }
 BOOL juniorInsertTrialVoice(NSString *text){
-    if(!trial.isVisible || !pad || pad.window!=trial || !pad.editable || !text.length)return NO;
-    [trial makeKeyAndOrderFront:nil];
+    if(!trial.isVisible || trial.isMiniaturized || !pad || pad.window!=trial || !pad.editable || !text.length)return NO;
     if(![trial makeFirstResponder:pad] || trial.firstResponder!=pad)return NO;
     [pad insertText:text replacementRange:NSMakeRange(NSNotFound,0)];
     [pad scrollRangeToVisible:pad.selectedRange];
     return YES;
 }
+bool juniorTrialFocused(void){
+    return trial.isKeyWindow && trial.firstResponder==pad;
+}
+void juniorTrialKey(uint16_t code, CGEventFlags flags){
+    if (!juniorTrialFocused()) return;
+    CGEventRef ev=CGEventCreateKeyboardEvent(NULL,code,true);
+    if (!ev) return;
+    CGEventSetFlags(ev,flags);
+    NSEvent *key=[NSEvent eventWithCGEvent:ev];
+    if (key && !([key modifierFlags]&NSEventModifierFlagCommand && [pad performKeyEquivalent:key]))
+        [pad keyDown:key];
+    CFRelease(ev);
+}
 void juniorPost(CGEventRef ev){
     CFRetain(ev);
     dispatch_async(dispatch_get_main_queue(),^{
-        if (trial.isKeyWindow && trial.firstResponder==pad) {
+        if (juniorSettingsKey(ev)) { CFRelease(ev);return; }
+        if (juniorTrialFocused()) {
             if(CGEventGetType(ev)==kCGEventKeyDown){
                 NSEvent *key=[NSEvent eventWithCGEvent:ev];
                 if(key.modifierFlags & NSEventModifierFlagCommand) [pad performKeyEquivalent:key];
@@ -212,9 +233,12 @@ void juniorPost(CGEventRef ev){
         CFRelease(ev);
     });
 }
-static void syncVoiceMenu(void){
-    for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu])
+static void syncKeyboardMenu(void){
+    for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu]){
         [m itemWithTitle:@"语音输入"].state=juniorVoiceEnabled()?NSControlStateValueOn:NSControlStateValueOff;
+        [m itemWithTitle:@"单键语音"].state=juniorVoiceOnly()?NSControlStateValueOn:NSControlStateValueOff;
+        [m itemWithTitle:@"跟随系统输入法"].state=juniorFollowsInput()?NSControlStateValueOn:NSControlStateValueOff;
+    }
 }
 bool juniorAutoPopupEnabled(void){return enabled;}
 void juniorToggleAutoPopup(void){
@@ -237,19 +261,22 @@ void juniorToggleAutoPopup(void){
     ballEnabled=!ballEnabled;
     [NSUserDefaults.standardUserDefaults setBool:ballEnabled forKey:@"ShowBall"];
     for(NSMenu *m in @[item.menu,NSApp.mainMenu.itemArray.firstObject.submenu])
-        [m itemWithTitle:@"显示右侧悬浮球"].state=ballEnabled?NSControlStateValueOn:NSControlStateValueOff;
+        [m itemWithTitle:@"显示悬浮球"].state=ballEnabled?NSControlStateValueOn:NSControlStateValueOff;
     syncBall();
 }
 - (void)hide:(id)sender {suppressField();dismiss();}
 - (void)toggleVoice:(id)sender {juniorToggleVoice();}
+- (void)voiceOnly:(id)sender {juniorSetVoiceOnly(!juniorVoiceOnly());[self show:nil];}
+- (void)modelSettings:(id)sender {juniorShowModelSettings();}
+- (void)toggleFollow:(id)sender {juniorToggleFollow();}
 - (void)toggleAuto:(NSMenuItem *)sender {juniorToggleAutoPopup();}
 - (void)nine:(id)sender {baldurKeysLayout(true,true);[self show:nil];}
 - (void)full:(id)sender {baldurKeysFloat(true);baldurKeysLayout(true,false);[self show:nil];}
 - (void)test:(id)sender {
-    [NSApp activateIgnoringOtherApps:YES];
+    generation++;
     [trial makeKeyAndOrderFront:nil];
     [trial makeFirstResponder:pad];
-    [self show:nil];
+    [NSApp activateIgnoringOtherApps:YES];
 }
 - (void)access:(id)sender {
     if(!AXIsProcessTrusted()){
@@ -261,8 +288,13 @@ void juniorToggleAutoPopup(void){
 - (void)windowDidBecomeKey:(NSNotification *)note{
     permissions();
 }
-- (void)windowWillClose:(NSNotification *)note{dismiss();}
-- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag{[self test:nil];return NO;}
+- (void)windowWillClose:(NSNotification *)note{
+    if(note.object==trial && trial.isKeyWindow)juniorCancelVoice();
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)flag{
+    // Only the explicit menu action should open the typing test.
+    return NO;
+}
 - (void)applicationWillTerminate:(NSNotification *)n {baldurKeysHide();}
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"TapToShow":@YES,@"ShowBall":@YES,@"BallHeight":@0.55}];
@@ -273,30 +305,35 @@ void juniorToggleAutoPopup(void){
     NSMenuItem *toggle=[menu addItemWithTitle:@"点输入框自动弹出" action:@selector(toggleAuto:) keyEquivalent:@""];
     toggle.target=self;
     toggle.state=enabled?NSControlStateValueOn:NSControlStateValueOff;
-    NSMenuItem *ball=[menu addItemWithTitle:@"显示右侧悬浮球" action:@selector(toggleBall:) keyEquivalent:@""];
+    NSMenuItem *ball=[menu addItemWithTitle:@"显示悬浮球" action:@selector(toggleBall:) keyEquivalent:@""];
     ball.target=self;
     ball.state=ballEnabled?NSControlStateValueOn:NSControlStateValueOff;
+    NSMenuItem *follow=[menu addItemWithTitle:@"跟随系统输入法" action:@selector(toggleFollow:) keyEquivalent:@""];
+    follow.target=self;
+    follow.toolTip=@"开启后，26 键全键盘跟随系统输入法，并在功能键下方显示数字行。九宫格仍使用内置拼音。";
     NSMenuItem *voice=[menu addItemWithTitle:@"语音输入" action:@selector(toggleVoice:) keyEquivalent:@""];
     voice.target=self;
+    [menu addItemWithTitle:@"大模型设置…" action:@selector(modelSettings:) keyEquivalent:@""].target=self;
     [menu addItem:NSMenuItem.separatorItem];
-    for(NSArray *spec in @[@[@"显示键盘",@"show:"],@[@"隐藏键盘",@"hide:"],@[],@[@"九宫格拼音",@"nine:"],@[@"半屏全键盘",@"full:"],@[],@[@"试打窗口",@"test:"],@[@"跨应用输入权限…",@"access:"],@[],@[@"退出 TouchKeys",@"terminate:"]]){
+    for(NSArray *spec in @[@[@"显示键盘",@"show:"],@[@"隐藏键盘",@"hide:"],@[],@[@"单键语音",@"voiceOnly:"],@[@"九宫格拼音",@"nine:"],@[@"半屏全键盘",@"full:"],@[],@[@"试打窗口",@"test:"],@[@"跨应用输入权限…",@"access:"],@[],@[@"退出指间键盘",@"terminate:"]]){
         if(!spec.count){[menu addItem:NSMenuItem.separatorItem];continue;}
         NSMenuItem *entry=[menu addItemWithTitle:spec[0] action:NSSelectorFromString(spec[1]) keyEquivalent:spec==nil?@"":@""];
         entry.target=[spec[1] isEqual:@"terminate:"]? (id)NSApp:self;
     }
     item=[NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
     item.button.image=jkKeyboardMark();
-    item.button.toolTip=@"TouchKeys 指间键盘";
+    item.button.toolTip=@"指间键盘";
     item.menu=menu;
     NSMenu *bar=[NSMenu new];
-    NSMenuItem *root=[bar addItemWithTitle:@"TouchKeys" action:nil keyEquivalent:@""];
+    NSMenuItem *root=[bar addItemWithTitle:@"指间键盘" action:nil keyEquivalent:@""];
     root.submenu=[menu copy];
     root.submenu.itemArray.lastObject.keyEquivalent=@"q";
     NSApp.mainMenu=bar;
     NSRect screen=NSScreen.screens.firstObject.visibleFrame;
     CGFloat w=MIN(574,screen.size.width-32);
     trial=[[NSWindow alloc] initWithContentRect:NSMakeRect(NSMidX(screen)-w/2,NSMaxY(screen)-195,w,148) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable|NSWindowStyleMaskMiniaturizable backing:NSBackingStoreBuffered defer:NO];
-    trial.title=@"TouchKeys 指间键盘 · 拼音试打";
+    trial.title=@"指间键盘 · 拼音试打";
+    trial.restorable=NO;
     trial.releasedWhenClosed=NO; trial.delegate=self;
     NSScrollView *scroll=[[NSScrollView alloc]initWithFrame:NSMakeRect(14,54,w-28,82)];
     scroll.borderType=NSBezelBorder;scroll.hasVerticalScroller=YES;
@@ -309,15 +346,17 @@ void juniorToggleAutoPopup(void){
     hint=[NSTextField labelWithString:@"仅限试打"];hint.frame=NSMakeRect(208,18,w-353,18); hint.textColor=NSColor.secondaryLabelColor;[trial.contentView addSubview:hint];
     NSButton *perm=[NSButton buttonWithTitle:@"跨应用输入权限…" target:self action:@selector(access:)];
     perm.frame=NSMakeRect(w-148,10,140,32);[trial.contentView addSubview:perm];
-    baldurKeysPrepare(^{generation++;automatic=NO;suppressField();syncBall();}, ^{syncVoiceMenu();});
-    syncVoiceMenu();
-    jkCreateLauncher(^{[self show:nil];});
+    baldurKeysPrepare(^{generation++;automatic=NO;suppressField();syncBall();}, ^{syncKeyboardMenu();});
+    syncKeyboardMenu();
+    prepareBall(^{[self show:nil];});
     syncBall();
     permissions();
     NSNotificationCenter *wc=NSWorkspace.sharedWorkspace.notificationCenter;
     [wc addObserverForName:NSWorkspaceDidActivateApplicationNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n){
         NSRunningApplication *next=n.userInfo[NSWorkspaceApplicationKey];
         juniorCancelVoice();
+        // The trial window borrows focus without changing the keyboard's visibility.
+        if(next.processIdentifier==getpid() && trial.isVisible)return;
         if(automatic && next && next.processIdentifier!=shownFor && !secureSession){
             dismiss();
         }

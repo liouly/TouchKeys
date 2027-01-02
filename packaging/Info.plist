@@ -9,13 +9,15 @@
 	<key>CFBundleIdentifier</key>
 	<string>local.y700.JuniorKeys</string>
 	<key>CFBundleName</key>
-	<string>TouchKeys</string>
+	<string>指间键盘</string>
+	<key>CFBundleDisplayName</key>
+	<string>指间键盘</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.9.2</string>
+	<string>1.10.0</string>
 	<key>CFBundleVersion</key>
-	<string>23</string>
+	<string>24</string>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>识别当前输入框，自动弹出键盘，并将你点选的文字输入其他应用。</string>
 	<key>NSMicrophoneUsageDescription</key>

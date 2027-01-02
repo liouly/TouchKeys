@@ -2,15 +2,23 @@
 #pragma once
 #include <stdbool.h>
 void juniorCancelVoice(void);
+void juniorShowModelSettings(void);
 bool juniorCanPost(void);
 bool juniorVoiceEnabled(void);
+bool juniorVoiceOnly(void);
+void juniorSetVoiceOnly(bool on);
 void juniorToggleVoice(void);
+bool juniorFollowsInput(void);
+void juniorToggleFollow(void);
+bool juniorTrialFocused(void);
 bool juniorAutoPopupEnabled(void);
 void juniorToggleAutoPopup(void);
 // The tablet's own on-screen keyboard: a panel that is made once and then only shown and hidden (Apple's Accessibility Keyboard is a program
 // that starts anew each time). The touch screen's reports drive it, all ten fingers; clicks count only when no finger is about (a mouse).
 // Main thread only, except baldurKeysShown(). Nothing that is typed or touched is ever logged.
 #import <AppKit/AppKit.h>
+bool juniorSettingsKey(CGEventRef event);
+void juniorTrialKey(uint16_t code, CGEventFlags flags);
 #include "BaldurOskFocus.h"
 
 void baldurKeysPrepare(void (^closed)(void), void (^changed)(void));
